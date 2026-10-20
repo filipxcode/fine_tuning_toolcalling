@@ -1,59 +1,89 @@
-from pydantic_ai import Agent, RunContext, ToolDefinition, ExternalToolset
-import json
-from typing import Any
 import time
-from src.app.config import Config
+
+from pydantic_ai import Agent, DeferredToolRequests, ExternalToolset, ToolDefinition, capture_run_messages
+from pydantic_ai.exceptions import UnexpectedModelBehavior
+from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+from pydantic_ai.models import Model
+from pydantic_ai.models.google import GoogleModel
+from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.providers.google import GoogleProvider
+from pydantic_ai.providers.openai import OpenAIProvider
+from pydantic_ai.settings import ModelSettings
+
+from src.app.config import ApiConfig, ModelSpec
+from src.app.prompts import SYSTEM_PROMPT
 
 
-async def _build_agent(cfg: Config):
-    agent = Agent(model=cfg.model)
+def build_model(spec: ModelSpec, cfg: ApiConfig) -> Model:
+    if spec.provider == "vllm":
+        return OpenAIChatModel(spec.model, provider=OpenAIProvider(base_url=cfg.vllm_base_url, api_key="EMPTY"))
+    if spec.provider == "openai":
+        key = cfg.openai_api_key.get_secret_value() if cfg.openai_api_key else None
+        return OpenAIChatModel(spec.model, provider=OpenAIProvider(api_key=key))
+    key = cfg.google_api_key.get_secret_value() if cfg.google_api_key else None
+    return GoogleModel(spec.model, provider=GoogleProvider(api_key=key))
 
-    @agent.instructions
-    async def agent_instruction():
-        prompt = R"""
-        #Role
-        You are senior finance agent responsible for supporting in daily finance tasks. 
-        Your task is to identify user intention and call tool or tools in parallel if needed.
-        
-        #Rules
-        Choose proper tools and fill the arguments, there is a posibility of non-call so tool call is not mandatory.
-        Deeply understand user's question. Think step by step and give the result at the end.
-        Do not use tools that you are not sure.
-        """
-        return prompt
 
-    return agent
+def build_agent(spec: ModelSpec, cfg: ApiConfig) -> Agent:
+    settings = ModelSettings(max_tokens=cfg.max_tokens)
+    if spec.temperature is not None:
+        settings["temperature"] = spec.temperature
+    return Agent(
+        build_model(spec, cfg),
+        name=spec.name,
+        instructions=SYSTEM_PROMPT,
+        output_type=[str, DeferredToolRequests],
+        model_settings=settings,
+        retries=0,
+    )
 
-def extract_xlam_params(data: dict[str, Any]):
-    properties = {}
-    required = []
-    for name, spec in data.items():
-        properties[name] = {
-            "type": spec.get("type", "string"),
-            "description": spec.get("description", ""),
-        }
-        if "default" not in spec:
-            required.append(name)
-    return {"type": "object", "properties": properties, "required": required}
 
-def build_agent_tools(tools_json: str) -> ExternalToolset:
-    tools = json.loads(tools_json)
-    result = [
+def build_toolset(tools: list[dict]) -> ExternalToolset:
+    """narzedzia w formacie OpenAI"""
+    return ExternalToolset([
         ToolDefinition(
-            name=t["name"],
-            description=t["description"],
-            parameters_json_schema=extract_xlam_params(t["parameters"])
+            name=t["function"]["name"],
+            description=t["function"].get("description", ""),
+            parameters_json_schema=t["function"]["parameters"],
+            strict=False, 
         )
         for t in tools
-    ]
-    return result
+    ])
 
-async def run_agent(agent: Agent, query: str, tools_json: str) -> tuple[str, float]:
-    toolset = build_agent_tools(tools_json)
-    try:
-        start_time = time.time()
-        result = await agent.run(query, toolsets=[toolset])
-        delta = time.time()-start_time
-    except Exception as e:
-        print(f"Error during calling agent {agent.name}")
-    return result.output, delta
+
+def _first_response(messages) -> ModelResponse | None:
+    return next((m for m in messages if isinstance(m, ModelResponse)), None)
+
+
+def _raw_args(part: ToolCallPart) -> str:
+    if isinstance(part.args, dict) and set(part.args) == {"INVALID_JSON"}:
+        return part.args["INVALID_JSON"]
+    return part.args_as_json_str()
+
+
+async def predict(agent: Agent, query: str, tools: list[dict]) -> dict:
+    """tekst + tool_calls w formacie OpenAI"""
+    with capture_run_messages() as messages:
+        t0 = time.perf_counter()
+        try:
+            await agent.run(query, toolsets=[build_toolset(tools)])
+        except UnexpectedModelBehavior:
+            pass  
+        latency = time.perf_counter() - t0
+
+    response = _first_response(messages)
+    if response is None:
+        raise RuntimeError(f"{agent.name}: brak odpowiedzi modelu")
+    text = "".join(p.content for p in response.parts if isinstance(p, TextPart))
+    tool_calls = [
+        {"id": p.tool_call_id, "type": "function",
+         "function": {"name": p.tool_name, "arguments": _raw_args(p)}}
+        for p in response.parts if isinstance(p, ToolCallPart)
+    ]
+    return {
+        "raw_output": text,
+        "tool_calls": tool_calls,
+        "finish_reason": response.finish_reason,
+        "model_name": response.model_name,
+        "latency_s": latency,
+    }
