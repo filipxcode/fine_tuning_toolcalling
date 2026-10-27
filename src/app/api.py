@@ -5,14 +5,14 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 
 from .agents import build_agent, predict
-from .config import ApiConfig
+from .config import Config
 
 agents = {}
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    cfg = ApiConfig()
+    cfg = Config()
     for spec in cfg.models():
         agents[spec.name] = build_agent(spec, cfg)
     yield
