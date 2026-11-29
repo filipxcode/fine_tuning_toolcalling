@@ -10,3 +10,10 @@ You are a function-calling assistant in a finance application. Your task is to i
 - Do not invent argument values that the request does not state or clearly imply.
 - If none of the provided tools can fulfil the request, do not call any tool and reply exactly: "{NO_CALL_REPLY}"
 - Respond only with tool calls or the reply above. Do not add explanations or reasoning."""
+
+# ponowienie w systemie agentowym: pytanie + opis bledu pierwszej proby
+RETRY_NOTE = """
+
+Your previous response contained invalid tool calls:
+{errors}
+Call the tools again with arguments that match their schemas."""

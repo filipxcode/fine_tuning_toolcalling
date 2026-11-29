@@ -1,0 +1,156 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "calculate_investment_return",
+      "description": "Calculates the return on investment based on the initial deposit amount, annual interest rate, and investment period.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "initial_amount": {
+            "type": "integer",
+            "description": "The initial deposit amount."
+          },
+          "interest_rate": {
+            "type": "number",
+            "description": "The annual interest rate provided by the bank."
+          },
+          "num_years": {
+            "type": "integer",
+            "description": "The number of years the money is invested."
+          }
+        },
+        "required": [
+          "initial_amount",
+          "interest_rate",
+          "num_years"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "monthly_mortgage_payment",
+      "description": "Calculates the monthly mortgage payment based on the loan amount, annual interest rate, and loan term.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "loan_amount": {
+            "type": "number",
+            "description": "The total amount of the loan."
+          },
+          "annual_interest_rate": {
+            "type": "number",
+            "description": "The annual interest rate as a decimal (e.g., 0.05 for 5%)."
+          },
+          "loan_term_years": {
+            "type": "integer",
+            "description": "The loan term in years."
+          }
+        },
+        "required": [
+          "loan_amount",
+          "annual_interest_rate",
+          "loan_term_years"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "latest_rates",
+      "description": "Fetches the latest exchange rates for the specified base currency.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "base": {
+            "type": "string",
+            "description": "The base currency code for which to retrieve exchange rates.",
+            "default": "USD"
+          },
+          "currencies": {
+            "type": "string",
+            "description": "Comma-separated string of target currency codes for which to retrieve exchange rates. If not provided, rates for all available currencies are returned."
+          }
+        },
+        "required": []
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "exchange",
+      "description": "Converts an amount of money from one currency to another using a currency conversion API.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "base": {
+            "type": "string",
+            "description": "The currency code to convert from (e.g., 'USD', 'EUR').",
+            "default": "USD"
+          },
+          "to": {
+            "type": "string",
+            "description": "The target currency code to convert to.",
+            "default": "EUR"
+          },
+          "int": {
+            "type": "string",
+            "description": "The amount of money to convert, default is '1'.",
+            "default": "1"
+          }
+        },
+        "required": []
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "short_ticker",
+      "description": "Fetches the latest and daily average prices for the specified cryptocurrency in the given market and against the provided fiat currencies.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "market": {
+            "type": "string",
+            "description": "The market type, possible values include 'global' and 'local'.",
+            "default": "global"
+          },
+          "crypto": {
+            "type": "string",
+            "description": "The cryptocurrency to get ticker information for, default is 'ETH'.",
+            "default": "ETH"
+          },
+          "fiats": {
+            "type": "string",
+            "description": "A comma-separated string of fiat currencies to return values for, default is 'USD,EUR'.",
+            "default": "USD,EUR"
+          }
+        },
+        "required": []
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "market_capitalization",
+      "description": "Fetches the market capitalization of a cryptocurrency in US Dollars.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "description": "The ticker symbol of the cryptocurrency.",
+            "default": "BTC"
+          }
+        },
+        "required": []
+      }
+    }
+  }
+]

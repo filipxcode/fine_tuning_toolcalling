@@ -15,9 +15,10 @@ class ModelSpec(BaseModel):
 class Config(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    api_concurrency: int = 16  # semafor dla OpenAI i Gemini (limit zapytan konta)
+    api_concurrency: int = 16  # semafor dla OpenAI
     max_tokens: int = 1024
     vllm_base_url: str = "http://127.0.0.2:8010/v1"
+    agent_model: str = "qwen0.5b-ft"  # model systemu agentowego (nazwa adaptera w vLLM, --lora-modules)
     openai_api_key: SecretStr | None = None
     google_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
@@ -39,3 +40,6 @@ class Config(BaseSettings):
             specs.append(ModelSpec(name="claude", provider="anthropic", model=self.claude_model, temperature=None,
                                    max_concurrency=self.api_concurrency))
         return specs
+
+    def agent_spec(self) -> ModelSpec:
+        return ModelSpec(name=self.agent_model, provider="vllm", model=self.agent_model)
