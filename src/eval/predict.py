@@ -16,7 +16,7 @@ EVAL_DIR = ROOT / "outputs" / "eval"
 
 
 def load_done(path: Path, test_data: list[dict]) -> set[int]:
-    """idx juz zapisanych rekordow (wznawianie); sprawdza zgodnosc z testem"""
+    """idx juz zapisanych rekordow, zeby mozna bylo wznowic"""
     if not path.exists():
         return set()
     done = set()
@@ -28,12 +28,12 @@ def load_done(path: Path, test_data: list[dict]) -> set[int]:
     return done
 
 
-async def run_model(spec: ModelSpec, cfg: Config, test_data: list[dict], limit: int | None, out_dir: Path, concurrency: int | None):
+async def run_model(spec: ModelSpec, cfg: Config, test_data: list[dict], limit: int | None, out_dir: Path):
     path = out_dir / f"preds_{spec.name}.jsonl"
     todo = [i for i in range(limit or len(test_data)) if i not in load_done(path, test_data)]
     print(f"{spec.name}: do zrobienia {len(todo)}")
     agent = build_agent(spec, cfg)
-    semaphore = asyncio.Semaphore(concurrency or spec.max_concurrency)
+    semaphore = asyncio.Semaphore(spec.max_concurrency)
     n_failed = 0
 
     async def one(idx: int, f):
@@ -58,13 +58,13 @@ async def run_model(spec: ModelSpec, cfg: Config, test_data: list[dict], limit: 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--models", nargs="*", help="nazwy z Config.models(), domyslnie wszystkie")
-    parser.add_argument("--vllm-models", nargs="*", default=[],
-                        help="dodatkowe modele z serwera vLLM (nazwy adapterow z --lora-modules), np. warianty hiperparametrow")
-    parser.add_argument("--split", choices=["test", "val"], default="test", help="val: dobor hiperparametrow")
-    parser.add_argument("--limit", type=int, help="tylko pierwsze N rekordow (proba)")
-    parser.add_argument("--latency", action="store_true",
-                        help="pomiar latencji: wspolbieznosc 1, modele po kolei, wynik w outputs/eval/<split>_latency/")
+    parser.add_argument("--vllm-models", nargs="*", help="modele z serwera vLLM, np. adaptery z --lora-modules")
+    parser.add_argument("--split", choices=["test", "val"], default="test")
+    parser.add_argument("--limit", type=int, help="tylko pierwsze N rekordow")
     args = parser.parse_args()
+    if args.models == [] or args.vllm_models == []:
+        parser.error("--models / --vllm-models podane bez nazw modeli")
+    args.vllm_models = args.vllm_models or []
 
     cfg = Config()
     unknown = set(args.models or []) - {s.name for s in cfg.models()}
@@ -76,15 +76,11 @@ def main():
     assert specs, f"brak modeli; dostepne: {[s.name for s in cfg.models()]} lub --vllm-models"
     with open(DATA_DIR / f"{args.split}_openai.jsonl") as f:
         test_data = [json.loads(line) for line in f if line.strip()]
-    out_dir = EVAL_DIR / (f"{args.split}_latency" if args.latency else args.split)
+    out_dir = EVAL_DIR / args.split
     out_dir.mkdir(parents=True, exist_ok=True)
 
     async def run_all():
-        if args.latency:
-            for s in specs:
-                await run_model(s, cfg, test_data, args.limit, out_dir, concurrency=1)
-        else:
-            await asyncio.gather(*(run_model(s, cfg, test_data, args.limit, out_dir, None) for s in specs))
+        await asyncio.gather(*(run_model(s, cfg, test_data, args.limit, out_dir) for s in specs))
 
     asyncio.run(run_all())
 
